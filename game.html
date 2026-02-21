@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- モバイル対応！ズームさせないようにするよ -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ギャルちゃんフリックで避けろ！</title>
+  <style>
+    /* ===== 全体のリセットと基本スタイル ===== */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      /* スマホで引っ張って更新されないようにする */
+      overscroll-behavior: none;
+      /* ギャルっぽいピンク系のダークカラー！ */
+      background: #2d1b2e;
+      color: #fff;
+      font-family: 'Segoe UI', 'Hiragino Sans', 'Meiryo', sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      /* タッチ操作でスクロールしないようにする */
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    /* ===== ゲーム全体を囲むコンテナ ===== */
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    /* ===== 各画面の共通スタイル ===== */
+    .screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    /* 表示中の画面 */
+    .screen.active {
+      display: flex;
+    }
+
+    /* ===== タイトル画面 ===== */
+    #title-screen {
+      gap: 24px;
+    }
+
+    #title-screen h1 {
+      font-size: 2.2em;
+      /* ギャルっぽいピンク〜パープルのグラデ！ */
+      background: linear-gradient(135deg, #ff69b4, #ff1493, #da70d6, #ff85c8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      text-shadow: none;
+      filter: drop-shadow(0 2px 8px rgba(255,105,180,0.4));
+    }
+
+    #title-screen .subtitle {
+      font-size: 1em;
+      color: #f0a0c0;
+    }
+
+    .highscore-display {
+      font-size: 1.1em;
+      color: #ffb6c1;
+    }
+
+    /* ===== ボタン共通スタイル ===== */
+    .btn {
+      padding: 16px 48px;
+      font-size: 1.3em;
+      font-weight: bold;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn-start {
+      /* ギャルいピンクボタン！ */
+      background: linear-gradient(135deg, #ff69b4, #ff1493);
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(255, 105, 180, 0.5);
+    }
+
+    .btn-retry {
+      background: linear-gradient(135deg, #da70d6, #ba55d3);
+      color: #fff;
+      box-shadow: 0 4px 15px rgba(218, 112, 214, 0.4);
+    }
+
+    /* ===== ゲーム画面 ===== */
+    #play-screen {
+      gap: 8px;
+    }
+
+    /* スコアとライフの表示エリア */
+    #hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 8px 4px;
+      font-size: 1.1em;
+    }
+
+    #hud-score {
+      font-weight: bold;
+      color: #ffb6c1;
+    }
+
+    #hud-lives {
+      font-size: 1.3em;
+    }
+
+    /* ゲームのキャンバス */
+    #game-canvas {
+      /* ギャルっぽいダークピンク背景 */
+      background: #1f0f20;
+      border-radius: 12px;
+      border: 2px solid #4a2050;
+      display: block;
+    }
+
+    /* レベル表示 */
+    #hud-level {
+      font-size: 0.95em;
+      color: #da70d6;
+      padding: 4px;
+    }
+
+    /* ===== ゲームオーバー画面 ===== */
+    #gameover-screen {
+      gap: 20px;
+    }
+
+    #gameover-screen h2 {
+      font-size: 2.5em;
+      color: #ff69b4;
+      text-shadow: 0 0 20px rgba(255, 105, 180, 0.5);
+    }
+
+    #gameover-screen .final-score {
+      font-size: 1.8em;
+      color: #ffb6c1;
+    }
+
+    #gameover-screen .final-highscore {
+      font-size: 1.1em;
+      color: #aaa;
+    }
+
+    .new-record {
+      color: #ff69b4 !important;
+      animation: pulse 0.6s ease-in-out infinite alternate;
+    }
+
+    /* ===== レベルアップ通知 ===== */
+    #level-up-notify {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 2em;
+      font-weight: bold;
+      color: #ff69b4;
+      text-shadow: 0 0 20px rgba(255, 105, 180, 0.8);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 10;
+    }
+
+    #level-up-notify.show {
+      opacity: 1;
+    }
+
+    /* ===== ヒット時のフラッシュ演出 ===== */
+    #flash-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 0, 100, 0.35);
+      pointer-events: none;
+      opacity: 0;
+      border-radius: 12px;
+      z-index: 5;
+      transition: opacity 0.1s;
+    }
+
+    /* ===== アニメーション ===== */
+    @keyframes pulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.1); }
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-container">
+
+  <!-- ===== タイトル画面 ===== -->
+  <div id="title-screen" class="screen active">
+    <h1>💅 ギャルちゃん避けゲー！</h1>
+    <p class="subtitle">ダサいもん全部キャーって避けてこ！</p>
+    <p class="highscore-display">👑 ベストスコア: <span id="title-highscore">0</span></p>
+    <button class="btn btn-start" id="btn-start">💖 はじめる！</button>
+    <p style="font-size:0.8em; color:#886;">← → キーでもいけるよ（PC）</p>
+  </div>
+
+  <!-- ===== ゲーム画面 ===== -->
+  <div id="play-screen" class="screen">
+    <div id="hud">
+      <span id="hud-score">スコア: 0</span>
+      <span id="hud-lives">💅💅💅</span>
+    </div>
+    <div style="position:relative;">
+      <canvas id="game-canvas"></canvas>
+      <div id="flash-overlay"></div>
+      <div id="level-up-notify"></div>
+    </div>
+    <div id="hud-level">Lv.1</div>
+  </div>
+
+  <!-- ===== ゲームオーバー画面 ===== -->
+  <div id="gameover-screen" class="screen">
+    <h2>😭 まじ無理〜！</h2>
+    <p class="final-score">スコア: <span id="final-score">0</span></p>
+    <p class="final-highscore">👑 ベスト: <span id="final-highscore">0</span></p>
+    <button class="btn btn-retry" id="btn-retry">🔄 もっかいやる！</button>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+//  💅 ギャルちゃん避けゲー！ - メインのゲームコード
+// ============================================================
+
+// ============================================================
+//  🔊 効果音システム（Web Audio APIで作るよ！）
+//  画像ファイルいらないのと同じで、音声ファイルもいらない！
+//  コードだけでギャルっぽいかわいい音を作っちゃう！
+// ============================================================
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+// 音を鳴らす前にAudioContextを初期化する関数
+// （ブラウザはユーザー操作なしだと音を鳴らせないから、
+//   最初のタップ/クリックで初期化するよ！）
+function ensureAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new AudioCtx();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+// --- ピッ♪って感じのかわいい効果音（アイテムゲット時）---
+function playGetSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  // 2つの音を重ねてキラキラ感を出すよ！
+  [660, 880].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';           // やわらかいサイン波
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.18, now + i * 0.07);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.2);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now + i * 0.07);
+    osc.stop(now + i * 0.07 + 0.25);
+  });
+}
+
+// --- キラーン☆って音（ボーナスアイテム⭐ゲット）---
+function playBonusSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  // 上がっていくアルペジオでテンションUP！
+  [523, 659, 784, 1047].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const t = now + i * 0.06;
+    gain.gain.setValueAtTime(0.15, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.3);
+  });
+}
+
+// --- 「きゃっ！」って感じのダメージ音 ---
+function playHitSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  // 下がる音で「きゃー」感を表現！
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth'; // ちょっとザラッとした音
+  osc.frequency.setValueAtTime(600, now);
+  osc.frequency.exponentialRampToValueAtTime(150, now + 0.25);
+  gain.gain.setValueAtTime(0.15, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + 0.35);
+}
+
+// --- レベルアップのファンファーレ！ ---
+function playLevelUpSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  // ドレミファって感じの上昇音！テンアゲ〜！
+  [440, 554, 659, 880].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square'; // ピコピコ感のある矩形波
+    osc.frequency.value = freq;
+    const t = now + i * 0.1;
+    gain.gain.setValueAtTime(0.1, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.35);
+  });
+}
+
+// --- ゲームオーバーの「しょぼーん」な音 ---
+function playGameOverSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  // 下がっていく悲しい音…
+  [440, 370, 311, 220].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const t = now + i * 0.2;
+    gain.gain.setValueAtTime(0.15, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.55);
+  });
+}
+
+// --- スタート時の「いくよー！」な音 ---
+function playStartSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  [262, 330, 392, 523].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const t = now + i * 0.08;
+    gain.gain.setValueAtTime(0.13, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.25);
+  });
+}
+
+// --- 回復の「ぴろりん♪」な音 ---
+function playHealSound() {
+  ensureAudioCtx();
+  const now = audioCtx.currentTime;
+  [523, 784, 1047].forEach((freq, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    const t = now + i * 0.1;
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.4);
+  });
+}
+
+// --- 画面の要素を取得するよ ---
+const titleScreen = document.getElementById('title-screen');
+const playScreen = document.getElementById('play-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+// --- HUD（スコアとかライフの表示）---
+const hudScore = document.getElementById('hud-score');
+const hudLives = document.getElementById('hud-lives');
+const hudLevel = document.getElementById('hud-level');
+const titleHighscore = document.getElementById('title-highscore');
+const finalScoreEl = document.getElementById('final-score');
+const finalHighscoreEl = document.getElementById('final-highscore');
+const levelUpNotify = document.getElementById('level-up-notify');
+const flashOverlay = document.getElementById('flash-overlay');
+
+// --- ボタン ---
+const btnStart = document.getElementById('btn-start');
+const btnRetry = document.getElementById('btn-retry');
+
+// ============================================================
+//  📐 キャンバスのサイズをいい感じに調整する関数
+// ============================================================
+function resizeCanvas() {
+  // 画面幅に合わせるけど、最大420pxまでにする
+  const maxW = 420;
+  const w = Math.min(window.innerWidth - 16, maxW);
+  // 縦は横の1.5倍くらいが遊びやすい！
+  const h = Math.min(window.innerHeight - 140, w * 1.6);
+  canvas.width = w;
+  canvas.height = h;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// ============================================================
+//  🎯 ゲームの状態を管理する変数たち
+// ============================================================
+let score = 0;          // 現在のスコア
+let lives = 3;          // 残りライフ
+let level = 1;          // 現在のレベル
+let highscore = 0;      // ハイスコア（localStorageから読み込む）
+let gameRunning = false; // ゲームが動いてるかどうか
+let animFrameId = null;  // requestAnimationFrameのID（停止用）
+
+// --- プレイヤーの情報（ギャルちゃん！）---
+let player = {
+  x: 0,       // 横の位置
+  y: 0,       // 縦の位置
+  size: 36,   // キャラのサイズ
+  emoji: '💅' // ギャルちゃんの見た目！ネイルキメてる！
+};
+
+// --- 障害物の配列 ---
+let obstacles = [];
+
+// --- 障害物の種類（ギャルが嫌いなもの！ダサいもの！）---
+const obstacleTypes = [
+  { emoji: '🤓', weight: 3 },  // ダサい人（よく出る）
+  { emoji: '📚', weight: 2 },  // 勉強…むり
+  { emoji: '🧅', weight: 2 },  // 玉ねぎ（涙出るし！）
+  { emoji: '🐛', weight: 1 },  // 虫！きもい！（レア）
+  { emoji: '👻', weight: 1 },  // おばけ！こわい！（レベル高いと出る）
+];
+
+// --- アイテムの種類（ギャルが好きなもの！）---
+const itemTypes = [
+  { emoji: '🧋', type: 'bonus', weight: 3 },   // タピオカ！ +5点
+  { emoji: '💄', type: 'heal', weight: 1 },     // リップ！回復！ ライフ+1
+];
+
+// --- 障害物生成のタイマー ---
+let spawnTimer = 0;
+
+// --- タッチ操作用の変数 ---
+let touchStartX = 0;
+let isTouching = false;
+
+// --- キーボード操作用 ---
+let keysPressed = {};
+
+// ============================================================
+//  💾 ハイスコアの読み書き（localStorageを使うよ）
+// ============================================================
+function loadHighscore() {
+  const saved = localStorage.getItem('galGame_highscore');
+  highscore = saved ? parseInt(saved, 10) : 0;
+  titleHighscore.textContent = highscore;
+}
+
+function saveHighscore() {
+  if (score > highscore) {
+    highscore = score;
+    localStorage.setItem('galGame_highscore', highscore);
+  }
+}
+
+// 起動時にハイスコアを読み込む！
+loadHighscore();
+
+// ============================================================
+//  🖥️ 画面の切り替え関数
+// ============================================================
+function showScreen(screen) {
+  // 全画面を非表示にして…
+  titleScreen.classList.remove('active');
+  playScreen.classList.remove('active');
+  gameoverScreen.classList.remove('active');
+  // 指定した画面だけ表示！
+  screen.classList.add('active');
+}
+
+// ============================================================
+//  🚀 ゲーム開始！
+// ============================================================
+function startGame() {
+  // AudioContextを初期化（ユーザー操作のタイミングで！）
+  ensureAudioCtx();
+  try { playStartSound(); } catch(e) {}
+
+  // キャンバスサイズを再調整
+  resizeCanvas();
+
+  // ゲームの状態をリセット
+  score = 0;
+  lives = 3;
+  level = 1;
+  obstacles = [];
+  spawnTimer = 0;
+  gameRunning = true;
+
+  // プレイヤーを画面下の中央に配置
+  player.x = canvas.width / 2;
+  player.y = canvas.height - 50;
+
+  // HUDを更新
+  updateHUD();
+
+  // ゲーム画面を表示
+  showScreen(playScreen);
+
+  // ゲームループ開始！
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  lastTime = performance.now();
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+//  🔄 ゲームループ（毎フレーム呼ばれる！）
+// ============================================================
+let lastTime = 0;
+
+function gameLoop(currentTime) {
+  if (!gameRunning) return;
+
+  // 前のフレームからの経過時間を計算（秒単位）
+  const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.05);
+  lastTime = currentTime;
+
+  // --- キーボード操作の処理 ---
+  handleKeyboard(deltaTime);
+
+  // --- 障害物を生成 ---
+  spawnObstacles(deltaTime);
+
+  // --- 障害物を動かす ---
+  updateObstacles(deltaTime);
+
+  // --- 当たり判定 ---
+  checkCollisions();
+
+  // --- 当たり判定でゲームオーバーになってたらここで止める！ ---
+  if (!gameRunning) return;
+
+  // --- 画面を描画 ---
+  draw();
+
+  // --- 次のフレームへ ---
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+//  🎨 描画処理
+// ============================================================
+function draw() {
+  // 画面をクリア
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // --- 背景のキラキラドット（ギャルっぽく！）---
+  ctx.strokeStyle = 'rgba(255, 105, 180, 0.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+
+  // --- 障害物とアイテムを描画 ---
+  for (const obj of obstacles) {
+    ctx.font = obj.size + 'px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(obj.emoji, obj.x, obj.y);
+  }
+
+  // --- プレイヤーを描画（ギャルちゃん！）---
+  ctx.font = player.size + 'px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(player.emoji, player.x, player.y);
+}
+
+// ============================================================
+//  👾 障害物の生成
+// ============================================================
+function spawnObstacles(dt) {
+  // レベルに応じて出現頻度を変える
+  // レベル1だと1秒に1個、レベルが上がるほど早くなる
+  const spawnInterval = Math.max(0.25, 1.0 - (level - 1) * 0.08);
+
+  spawnTimer += dt;
+  if (spawnTimer < spawnInterval) return;
+  spawnTimer = 0;
+
+  // アイテムが出る確率（15%くらい）
+  const isItem = Math.random() < 0.15;
+
+  if (isItem) {
+    // アイテムを生成（ギャルが好きなもの！）
+    const item = pickWeighted(itemTypes);
+    obstacles.push({
+      x: randomX(),
+      y: -30,
+      size: 28,
+      speed: getBaseSpeed() * 0.7, // アイテムはちょっとゆっくり
+      emoji: item.emoji,
+      type: item.type, // 'bonus' or 'heal'
+      isItem: true
+    });
+  } else {
+    // 障害物を生成（ギャルが嫌いなもの！）
+    const availableTypes = obstacleTypes.slice(0, Math.min(2 + Math.floor(level / 2), obstacleTypes.length));
+    const obs = pickWeighted(availableTypes);
+    obstacles.push({
+      x: randomX(),
+      y: -30,
+      size: 30,
+      speed: getBaseSpeed() + Math.random() * 40,
+      emoji: obs.emoji,
+      type: 'obstacle',
+      isItem: false
+    });
+  }
+}
+
+// 重み付きランダム選択（weightが大きいほど選ばれやすい）
+function pickWeighted(arr) {
+  const totalWeight = arr.reduce((sum, item) => sum + item.weight, 0);
+  let r = Math.random() * totalWeight;
+  for (const item of arr) {
+    r -= item.weight;
+    if (r <= 0) return item;
+  }
+  return arr[0];
+}
+
+// ランダムなX座標を返す（画面端に寄りすぎないように）
+function randomX() {
+  const margin = 30;
+  return margin + Math.random() * (canvas.width - margin * 2);
+}
+
+// レベルに応じた基本落下速度
+function getBaseSpeed() {
+  return 120 + (level - 1) * 20;
+}
+
+// ============================================================
+//  ⬇️ 障害物の移動＆画面外判定
+// ============================================================
+function updateObstacles(dt) {
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const obj = obstacles[i];
+    obj.y += obj.speed * dt;
+
+    // 画面の下に出たら消す
+    if (obj.y > canvas.height + 40) {
+      // 障害物を避けたらスコア+1！
+      if (!obj.isItem) {
+        score += 1;
+        updateHUD();
+        checkLevelUp();
+      }
+      obstacles.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================
+//  💥 当たり判定
+// ============================================================
+function checkCollisions() {
+  // もうゲームオーバーになってたら何もしない！
+  if (!gameRunning) return;
+
+  const px = player.x;
+  const py = player.y;
+  const pHalf = player.size * 0.4; // 当たり判定は見た目よりちょっと小さめ
+
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const obj = obstacles[i];
+    const oHalf = obj.size * 0.4;
+
+    // 矩形の重なりをチェック！
+    if (Math.abs(px - obj.x) < pHalf + oHalf &&
+        Math.abs(py - obj.y) < pHalf + oHalf) {
+
+      if (obj.isItem) {
+        // アイテムを取った！やったー！
+        if (obj.type === 'bonus') {
+          score += 5;
+          try { playBonusSound(); } catch(e) {}  // キラーン☆
+          showLevelUpText('🧋 タピGet +5!');
+        } else if (obj.type === 'heal') {
+          lives = Math.min(lives + 1, 3);
+          try { playHealSound(); } catch(e) {}   // ぴろりん♪
+          showLevelUpText('💄 盛れた！回復！');
+        }
+        updateHUD();
+      } else {
+        // 障害物に当たった！きゃー！
+        lives -= 1;
+        try { playHitSound(); } catch(e) {}    // きゃっ！
+        updateHUD();
+        flashScreen();
+        vibrateDevice();
+
+        // ライフ0以下でゲームオーバー！即抜ける！
+        if (lives <= 0) {
+          lives = 0; // マイナスにならないようにする
+          updateHUD();
+          gameOver();
+          return;
+        }
+      }
+      // 当たったオブジェクトは消す
+      obstacles.splice(i, 1);
+    }
+  }
+}
+
+// ============================================================
+//  📊 HUD（スコア・ライフ・レベル）の更新
+// ============================================================
+function updateHUD() {
+  hudScore.textContent = 'スコア: ' + score;
+  // ライフは💅（ネイル）で表現！やられたら💔
+  hudLives.textContent = '💅'.repeat(lives) + '💔'.repeat(3 - lives);
+  hudLevel.textContent = 'Lv.' + level;
+}
+
+// ============================================================
+//  📈 レベルアップ判定
+// ============================================================
+function checkLevelUp() {
+  const newLevel = Math.floor(score / 10) + 1;
+  if (newLevel > level) {
+    level = newLevel;
+    updateHUD();
+    try { playLevelUpSound(); } catch(e) {} // ファンファーレ！
+    showLevelUpText('🎀 Lv.' + level + ' テンアゲ〜！');
+  }
+}
+
+// ============================================================
+//  🎆 演出系の関数
+// ============================================================
+
+// レベルアップ通知を表示
+function showLevelUpText(text) {
+  levelUpNotify.textContent = text;
+  levelUpNotify.classList.add('show');
+  setTimeout(() => {
+    levelUpNotify.classList.remove('show');
+  }, 1000);
+}
+
+// 画面フラッシュ（ダメージ演出）
+function flashScreen() {
+  flashOverlay.style.opacity = '1';
+  setTimeout(() => {
+    flashOverlay.style.opacity = '0';
+  }, 150);
+}
+
+// バイブレーション（対応してるスマホだけ）
+function vibrateDevice() {
+  if (navigator.vibrate) {
+    navigator.vibrate(100);
+  }
+}
+
+// ============================================================
+//  💀 ゲームオーバー処理
+// ============================================================
+function gameOver() {
+  // 二重呼び出し防止！もう止まってたら何もしない！
+  if (!gameRunning) return;
+
+  gameRunning = false;
+  if (animFrameId) {
+    cancelAnimationFrame(animFrameId);
+    animFrameId = null;
+  }
+
+  try { playGameOverSound(); } catch(e) {} // しょぼーん…
+
+  // ハイスコア更新チェック
+  const isNewRecord = score > highscore;
+  saveHighscore();
+
+  // ゲームオーバー画面に結果を表示
+  finalScoreEl.textContent = score;
+  finalHighscoreEl.textContent = highscore;
+
+  // 新記録だったらキラキラさせる！
+  if (isNewRecord) {
+    finalHighscoreEl.parentElement.classList.add('new-record');
+    finalHighscoreEl.parentElement.textContent = '🎉 激アツ NEW RECORD! ' + highscore;
+  } else {
+    finalHighscoreEl.parentElement.classList.remove('new-record');
+    finalHighscoreEl.parentElement.innerHTML = '👑 ベスト: <span id="final-highscore">' + highscore + '</span>';
+  }
+
+  showScreen(gameoverScreen);
+}
+
+// ============================================================
+//  📱 タッチ操作の処理
+// ============================================================
+
+// タッチ開始
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  ensureAudioCtx(); // 最初のタッチでAudio初期化！
+  isTouching = true;
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  // タッチした位置にプレイヤーを移動！
+  player.x = clampX(touch.clientX - rect.left);
+}, { passive: false });
+
+// タッチ移動（指を動かすとキャラがついてくる）
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (!isTouching) return;
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  player.x = clampX(touch.clientX - rect.left);
+}, { passive: false });
+
+// タッチ終了
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  isTouching = false;
+}, { passive: false });
+
+// 画面外に出ないようにX座標を制限する関数
+function clampX(x) {
+  const margin = 20;
+  return Math.max(margin, Math.min(canvas.width - margin, x));
+}
+
+// ============================================================
+//  ⌨️ キーボード操作の処理（PC用）
+// ============================================================
+document.addEventListener('keydown', (e) => {
+  keysPressed[e.key] = true;
+});
+
+document.addEventListener('keyup', (e) => {
+  keysPressed[e.key] = false;
+});
+
+function handleKeyboard(dt) {
+  const speed = 350; // キーボード操作時の移動速度
+  if (keysPressed['ArrowLeft']) {
+    player.x = clampX(player.x - speed * dt);
+  }
+  if (keysPressed['ArrowRight']) {
+    player.x = clampX(player.x + speed * dt);
+  }
+}
+
+// ============================================================
+//  🎬 ボタンのイベント設定
+// ============================================================
+btnStart.addEventListener('click', startGame);
+btnRetry.addEventListener('click', () => {
+  loadHighscore(); // ハイスコアを再読み込み
+  startGame();
+});
+
+// ============================================================
+//  🛡️ スマホでのスクロール防止
+//  ゲーム中にページが動いちゃうのを防ぐよ！
+// ============================================================
+document.addEventListener('touchmove', (e) => {
+  if (gameRunning) e.preventDefault();
+}, { passive: false });
+</script>
+
+</body>
+</html>
